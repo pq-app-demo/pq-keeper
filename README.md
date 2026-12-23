@@ -4,21 +4,63 @@ Watches ERC-20 transfers to EOAs that approved `Sweeper`, then calls `Sweeper.sw
 
 The keeper key only pays gas. The keeper holds no user keys, and `Sweeper` reads the destination from `PQRegister`, so a stolen keeper key cannot redirect tokens.
 
-## Run
-
-Needs Node 23.6 or later. There is no build step.
+## Configure
 
 1. Deploy `Sweeper` with `pq-contracts/script/DeploySweeper.s.sol`.
 2. Create a new wallet for the keeper and send it a little tBNB.
-3. Configure and start:
+3. `cp .env.example .env`, then fill in `KEEPER_PRIVATE_KEY`. `SWEEPER` and `START_BLOCK` already point at the BSC Testnet deployment; change them for any other one. Do not put quotes around values.
+
+Run only one keeper per key, across all machines.
+
+## Run with Docker Compose
+
+```bash
+docker compose up -d --build --wait   # start, or apply code and .env changes
+docker compose ps                     # "healthy" means blocks are being scanned
+docker compose logs -f
+docker compose down                   # stop; the state volume is kept
+```
+
+Do not use `docker compose down -v`: it deletes the user list and scan progress. The container ignores `STATE_FILE` from `.env` and always uses the `pq-keeper_data` volume.
+
+The container restarts after a crash or a reboot. It turns `unhealthy` when no block was scanned for five minutes; Docker reports this but does not restart it.
+
+## Deploy with GitHub Actions
+
+`.github/workflows/deploy.yml` tests every pull request. On `main` it also publishes an image to GHCR and, once enabled, starts it on a server over SSH.
+
+On the server (linux/amd64, with Docker Compose):
+
+1. Allow the deploy user to run `docker`.
+2. Create `~/pq-keeper/.env` with mode 600. Set `KEEPER_IMAGE` to `ghcr.io/pq-app-demo/pq-keeper:latest`, so manual `docker compose up -d --no-build` commands also use the published image. The keeper key stays on the server and is never stored in GitHub.
+
+In the GitHub repository settings, under Secrets and variables > Actions:
+
+| Kind | Name | Value |
+|---|---|---|
+| Secret | `DEPLOY_HOST` | Server address |
+| Secret | `DEPLOY_USER` | SSH user |
+| Secret | `DEPLOY_SSH_KEY` | Private key used only for deployment |
+| Secret | `DEPLOY_KNOWN_HOSTS` | Output of `ssh-keyscan <host>`, checked against the server |
+| Variable | `DEPLOY_ENABLED` | `true` |
+| Variable | `DEPLOY_PATH` | Optional. Default `pq-keeper`, relative to the home directory |
+
+Before the first deployment, stop any keeper that uses the same key. A new server scans again from `START_BLOCK`; if the RPC has already deleted those logs, copy `state.json` into the volume first.
+
+To roll back, run this in the server directory:
+
+```bash
+KEEPER_IMAGE=ghcr.io/<owner>/pq-keeper:<commit> docker compose up -d --no-build --wait
+```
+
+## Run without Docker
+
+For development. Needs Node 23.6 or later.
 
 ```bash
 npm install
-cp .env.example .env   # fill in KEEPER_PRIVATE_KEY, SWEEPER, START_BLOCK
-npm start
+npm start        # or: npm run once, a single pass
 ```
-
-`npm run once` does a single pass and exits, for use with cron. Run only one instance per key.
 
 ## How it works
 
@@ -30,7 +72,7 @@ Every `POLL_INTERVAL_MS`:
 
 Every `RESCAN_INTERVAL_MS`, and on startup, it checks all watched users again. This covers missed events, late registrations, and restarts. Failed sweeps retry with a growing delay of up to five minutes.
 
-Progress and the user list are saved in `STATE_FILE`. Keep this file on persistent storage. Logs are one JSON object per line.
+Progress and the user list are saved in `STATE_FILE`. Logs are one JSON object per line.
 
 ## Limits
 
