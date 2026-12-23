@@ -2,9 +2,8 @@ name: pq-keeper
 
 services:
   keeper:
-    # Local use builds this directory. The deploy workflow sets KEEPER_IMAGE to the published image.
-    image: ${KEEPER_IMAGE:-pq-keeper:local}
-    build: .
+    # The published image. The deploy workflow sets KEEPER_IMAGE to the exact commit. See README to run a local build.
+    image: ${KEEPER_IMAGE:-ghcr.io/pq-app-demo/pq-keeper:latest}
     # A fixed name also prevents scaling: two keepers must not share one key.
     container_name: pq-keeper
     env_file: .env

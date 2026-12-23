@@ -15,10 +15,18 @@ Run only one keeper per key, across all machines.
 ## Run with Docker Compose
 
 ```bash
-docker compose up -d --build --wait   # start, or apply code and .env changes
-docker compose ps                     # "healthy" means blocks are being scanned
+docker compose pull           # get the latest published image
+docker compose up -d --wait   # start, or apply a new image and .env changes
+docker compose ps             # "healthy" means blocks are being scanned
 docker compose logs -f
-docker compose down                   # stop; the state volume is kept
+docker compose down           # stop; the state volume is kept
+```
+
+The published image is linux/amd64 only. To run local code, or to run on an ARM machine such as an Apple silicon Mac, build it first:
+
+```bash
+docker build -t pq-keeper:local .
+KEEPER_IMAGE=pq-keeper:local docker compose up -d --wait
 ```
 
 Do not use `docker compose down -v`: it deletes the user list and scan progress. The container ignores `STATE_FILE` from `.env` and always uses the `pq-keeper_data` volume.
@@ -32,7 +40,7 @@ The container restarts after a crash or a reboot. It turns `unhealthy` when no b
 On the server (linux/amd64, with Docker Compose):
 
 1. Allow the deploy user to run `docker`.
-2. Create `~/pq-keeper/.env` with mode 600. Set `KEEPER_IMAGE` to `ghcr.io/pq-app-demo/pq-keeper:latest`, so manual `docker compose up -d --no-build` commands also use the published image. The keeper key stays on the server and is never stored in GitHub.
+2. Create `~/pq-keeper/.env` with mode 600. Manual `docker compose` commands use `ghcr.io/pq-app-demo/pq-keeper:latest` unless `KEEPER_IMAGE` is set. The keeper key stays on the server and is never stored in GitHub.
 
 In the GitHub repository settings, under Secrets and variables > Actions:
 
@@ -50,7 +58,7 @@ Before the first deployment, stop any keeper that uses the same key. A new serve
 To roll back, run this in the server directory:
 
 ```bash
-KEEPER_IMAGE=ghcr.io/<owner>/pq-keeper:<commit> docker compose up -d --no-build --wait
+KEEPER_IMAGE=ghcr.io/<owner>/pq-keeper:<commit> docker compose up -d --wait
 ```
 
 ## Run without Docker
