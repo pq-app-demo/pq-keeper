@@ -1,0 +1,5 @@
+# Allowlist: .env and data/ must never reach the image.
+*
+!package.json
+!package-lock.json
+!src

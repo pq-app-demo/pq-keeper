@@ -1,0 +1,29 @@
+name: pq-keeper
+
+services:
+  keeper:
+    # Local use builds this directory. The deploy workflow sets KEEPER_IMAGE to the published image.
+    image: ${KEEPER_IMAGE:-pq-keeper:local}
+    build: .
+    # A fixed name also prevents scaling: two keepers must not share one key.
+    container_name: pq-keeper
+    env_file: .env
+    environment:
+      STATE_FILE: /data/state.json
+    volumes:
+      - data:/data
+    restart: unless-stopped
+    # A sweep in progress may wait up to 120 seconds for its receipt.
+    stop_grace_period: 130s
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  data:
